@@ -37,10 +37,12 @@ public final class HatPacketListener extends PacketAdapter {
     private static final NamespacedKey COSMETIC_KEY = new NamespacedKey("cosmeticswizard", "is_cosmetic");
 
     private final PlayerHatManager hatManager;
+    private final xyz.beengoo.cosmeticswizard.listener.PlayerDamageListener damageListener;
 
-    public HatPacketListener(Plugin plugin, PlayerHatManager hatManager) {
+    public HatPacketListener(Plugin plugin, PlayerHatManager hatManager, xyz.beengoo.cosmeticswizard.listener.PlayerDamageListener damageListener) {
         super(plugin, ListenerPriority.NORMAL, PacketType.Play.Server.ENTITY_EQUIPMENT);
         this.hatManager = hatManager;
+        this.damageListener = damageListener;
     }
 
     @Override
@@ -55,6 +57,11 @@ public final class HatPacketListener extends PacketAdapter {
 
             Hat hat = hatManager.getEquippedHat(targetPlayer.getUniqueId());
             if (hat == null) {
+                return;
+            }
+
+            // Don't replace helmet with hat if player is in reveal mode
+            if (damageListener.isHelmetRevealed(targetPlayer.getUniqueId())) {
                 return;
             }
 

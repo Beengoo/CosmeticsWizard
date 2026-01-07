@@ -3,6 +3,15 @@
 # 2. Define the custom model in your resource pack using custom model data
 # 3. Permissions are automatically created as "cw.hat.<hat_id>"
 
+# Helmet reveal settings
+# When a player with a cosmetic hat gets damaged by another entity,
+# their real helmet is temporarily revealed
+helmet_reveal:
+  # Enable or disable the helmet reveal feature
+  enabled: true
+  # Duration in seconds to show the real helmet (default: 5)
+  duration: 5
+
 hats:
   # Example hat configuration
   wizard_hat:

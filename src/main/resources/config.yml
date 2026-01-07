@@ -1,0 +1,45 @@
+# How to configure hats:
+# 1. Create your 3D model and add it to your server resource pack
+# 2. Define the custom model in your resource pack using custom model data
+# 3. Permissions are automatically created as "cw.hat.<hat_id>"
+
+hats:
+  # Example hat configuration
+  wizard_hat:
+    # The base item material (defaults to PAPER if not specified)
+    # This should match what your resource pack expects
+    item: "PAPER"
+
+    # The item model namespace key from your resource pack
+    # Format: "namespace:path" or just "path" (defaults to minecraft namespace)
+    # This MUST match your resource pack's item model definition
+    item_model: "wizard_hat"
+
+    # Display name shown in inventory (supports MiniMessage formatting)
+    # Examples: "<rainbow>Rainbow Hat", "<gradient:red:blue>Gradient Hat"
+    item_name: "<gold>✦ Wizard Hat ✦</gold>"
+
+    # Lore lines
+    item_lore:
+      - "<gray>A mystical hat worn by powerful wizards</gray>"
+      - "<dark_purple>Increases your magical aura!</dark_purple>"
+
+  # Another example with different material
+  crown:
+    item: "PAPER"
+    item_model: "custom:crown"  # Using custom namespace
+    item_name: "<gradient:gold:yellow>Royal Crown</gradient>"
+    item_lore:
+      - "<gray>Fit for a king or queen!</gray>"
+
+  # Minimal configuration example
+  simple_hat:
+    item_model: "simple_hat"
+    item_name: "Simple Hat"
+
+# Notes:
+# - Permission format: cw.hat.<hat_id>
+# - Use "cw.hat.*" to grant all hats
+# - Hat IDs must be unique and lowercase with underscores
+# - Item model must exist in your resource pack
+# - Hats appear visual-only; real armor still provides protection

@@ -1,0 +1,27 @@
+name: CosmeticsWizard
+version: '${version}'
+main: xyz.beengoo.cosmeticswizard.CosmeticsWizard
+api-version: '1.21'
+folia-supported: true
+authors: [ Beengoo ]
+description: Let's you create your own hats!
+depend: [ ProtocolLib ]
+
+commands:
+  hat:
+    description: Manage your cosmetic hats
+    usage: /hat <equip|give|remove|list>
+    aliases: [ hats, cosmetic ]
+
+permissions:
+  cw.hat.*:
+    description: Access to all hats
+    default: op
+    children:
+      cw.hat.wizard_hat: true
+  cw.command.give:
+    description: Give hats to other players
+    default: op
+  cw.command.reload:
+    description: Reload the plugin configuration
+    default: op

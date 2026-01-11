@@ -1,0 +1,47 @@
+# CosmeticsWizard Messages Configuration
+# Use MiniMessage format for colors and formatting
+# Placeholders: {player}, {hat}, {hat_id}
+
+# Command messages
+commands:
+  hat:
+    equip:
+      success: "<green>You equipped the {hat} hat!"
+      not-found: "<red>Hat '{hat_id}' not found!"
+      no-permission: "<red>You can't wear this hat!"
+      usage: "<red>Usage: /hat equip <hat_id>"
+      only-players: "<red>Only players can equip hats!"
+      creative-warning: "<gold>Hold on!: <yellow>Hat interactions is unstable in creative mode. <red>Any manual interaction might lead to item lost! <gray>Use <yellow>/hat remove <gray>to remove the hat, or do everything in survival mode."
+
+    remove:
+      success: "<green>Hat removed!"
+      not-equipped: "<yellow>You don't have a hat equipped!"
+      only-players: "<red>Only players can remove hats!"
+
+    give:
+      success: "<green>Gave {player} the {hat} hat!"
+      received: "<green>You received a {hat} hat!"
+      not-found: "<red>Hat '{hat_id}' not found!"
+      player-not-found: "<red>Player not found!"
+      no-permission: "<red>You don't have permission to use this command!"
+      usage: "<red>Usage: /hat give <player> <hat_id>"
+
+    list:
+      header: "<gold>Available hats ({count}):"
+      entry: "<gray>  - {hat_id}"
+      entry-with-name: "<gray>  - {hat_id} ({hat})"
+      no-hats: "<yellow>No hats are currently loaded."
+
+    reload:
+      success: "<green>Configuration reloaded successfully! <gray>Loaded <yellow>{count} <gray>hat(s)."
+      failed: "<red>Failed to reload configuration: {error}"
+      no-permission: "<red>You don't have permission to use this command!"
+
+    help:
+      header: "<gold>=== CosmeticsWizard Help ==="
+      equip: "<gray>/hat equip <hat_id> - Equip a hat"
+      remove: "<gray>/hat remove - Remove your current hat"
+      list: "<gray>/hat list - List all available hats"
+      give: "<gray>/hat give <player> <hat_id> - Give a hat item to a player"
+
+    unknown: "<red>Unknown subcommand. Use /hat for help."

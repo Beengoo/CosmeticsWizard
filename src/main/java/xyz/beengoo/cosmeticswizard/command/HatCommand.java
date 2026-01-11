@@ -6,8 +6,8 @@ import com.comphenix.protocol.events.PacketContainer;
 import com.comphenix.protocol.wrappers.EnumWrappers;
 import com.comphenix.protocol.wrappers.Pair;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -16,6 +16,9 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import xyz.beengoo.cosmeticswizard.CosmeticsWizard;
+import xyz.beengoo.cosmeticswizard.config.ConfigLoader;
+import xyz.beengoo.cosmeticswizard.config.MessagesConfig;
 import xyz.beengoo.cosmeticswizard.core.Hat;
 import xyz.beengoo.cosmeticswizard.core.HatRegistry;
 import xyz.beengoo.cosmeticswizard.manager.PlayerHatManager;
@@ -25,19 +28,17 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
 
-/**
- * Main command handler for the /hat command.
- * Supports subcommands: equip, give, remove, list
- */
 public final class HatCommand implements CommandExecutor, TabCompleter {
 
     private final HatRegistry hatRegistry;
     private final PlayerHatManager hatManager;
-    private final org.bukkit.plugin.Plugin plugin;
+    private final MessagesConfig messages;
+    private final CosmeticsWizard plugin;
 
-    public HatCommand(HatRegistry hatRegistry, PlayerHatManager hatManager, org.bukkit.plugin.Plugin plugin) {
+    public HatCommand(HatRegistry hatRegistry, PlayerHatManager hatManager, MessagesConfig messages, CosmeticsWizard plugin) {
         this.hatRegistry = hatRegistry;
         this.hatManager = hatManager;
+        this.messages = messages;
         this.plugin = plugin;
     }
 
@@ -64,22 +65,19 @@ public final class HatCommand implements CommandExecutor, TabCompleter {
             case "reload":
                 return handleReload(sender);
             default:
-                sender.sendMessage(Component.text("Unknown subcommand. Use /hat for help.")
-                        .color(NamedTextColor.RED));
+                sender.sendMessage(messages.getMessage("commands.hat.unknown"));
                 return true;
         }
     }
 
     private boolean handleEquip(@NotNull CommandSender sender, @NotNull String[] args) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage(Component.text("Only players can equip hats!")
-                    .color(NamedTextColor.RED));
+            sender.sendMessage(messages.getMessage("commands.hat.equip.only-players"));
             return true;
         }
 
         if (args.length < 2) {
-            sender.sendMessage(Component.text("Usage: /hat equip <hat_id>")
-                    .color(NamedTextColor.RED));
+            sender.sendMessage(messages.getMessage("commands.hat.equip.usage"));
             return true;
         }
 
@@ -87,48 +85,45 @@ public final class HatCommand implements CommandExecutor, TabCompleter {
         Hat hat = hatRegistry.getOrNull(hatId);
 
         if (hat == null) {
-            sender.sendMessage(Component.text("Hat '" + hatId + "' not found!")
-                    .color(NamedTextColor.RED));
+            sender.sendMessage(messages.getMessage("commands.hat.equip.not-found", "hat_id", hatId));
             return true;
         }
 
-        // Check permission
         String permission = "cw.hat." + hatId;
         if (!player.hasPermission(permission) && !player.hasPermission("cw.hat.*")) {
-            sender.sendMessage(Component.text("You don't have permission to wear this hat!")
-                    .color(NamedTextColor.RED));
+            sender.sendMessage(messages.getMessage("commands.hat.equip.no-permission"));
             return true;
         }
 
         hatManager.equipHat(player, hat);
+        hatManager.save();
 
-        // Send equipment update to all nearby players (packet listener will modify it)
         sendEquipmentUpdate(player);
 
-        sender.sendMessage(Component.text("You equipped the ")
-                .color(NamedTextColor.GREEN)
-                .append(hat.getDisplayName() != null ? hat.getDisplayName() : Component.text(hatId))
-                .append(Component.text(" hat!")));
+        Component hatDisplay = hat.getDisplayName() != null ? hat.getDisplayName() : Component.text(hatId);
+        sender.sendMessage(messages.getMessage("commands.hat.equip.success", "hat", hatDisplay));
+
+        if (player.getGameMode() == GameMode.CREATIVE) {
+            player.sendMessage(messages.getMessage("commands.hat.equip.creative-warning"));
+        }
+
         return true;
     }
 
     private boolean handleGive(@NotNull CommandSender sender, @NotNull String[] args) {
         if (!sender.hasPermission("cw.command.give")) {
-            sender.sendMessage(Component.text("You don't have permission to use this command!")
-                    .color(NamedTextColor.RED));
+            sender.sendMessage(messages.getMessage("commands.hat.give.no-permission"));
             return true;
         }
 
         if (args.length < 3) {
-            sender.sendMessage(Component.text("Usage: /hat give <player> <hat_id>")
-                    .color(NamedTextColor.RED));
+            sender.sendMessage(messages.getMessage("commands.hat.give.usage"));
             return true;
         }
 
         Player target = Bukkit.getPlayer(args[1]);
         if (target == null) {
-            sender.sendMessage(Component.text("Player not found!")
-                    .color(NamedTextColor.RED));
+            sender.sendMessage(messages.getMessage("commands.hat.give.player-not-found"));
             return true;
         }
 
@@ -136,52 +131,38 @@ public final class HatCommand implements CommandExecutor, TabCompleter {
         Hat hat = hatRegistry.getOrNull(hatId);
 
         if (hat == null) {
-            sender.sendMessage(Component.text("Hat '" + hatId + "' not found!")
-                    .color(NamedTextColor.RED));
+            sender.sendMessage(messages.getMessage("commands.hat.give.not-found", "hat_id", hatId));
             return true;
         }
 
         target.getInventory().addItem(hat.toItemStack());
-        sender.sendMessage(Component.text("Gave ")
-                .color(NamedTextColor.GREEN)
-                .append(Component.text(target.getName()))
-                .append(Component.text(" the "))
-                .append(hat.getDisplayName() != null ? hat.getDisplayName() : Component.text(hatId))
-                .append(Component.text(" hat!")));
 
-        target.sendMessage(Component.text("You received a ")
-                .color(NamedTextColor.GREEN)
-                .append(hat.getDisplayName() != null ? hat.getDisplayName() : Component.text(hatId))
-                .append(Component.text(" hat!")));
+        Component hatDisplay = hat.getDisplayName() != null ? hat.getDisplayName() : Component.text(hatId);
+        sender.sendMessage(messages.getMessage("commands.hat.give.success", "player", target.getName(), "hat", hatDisplay));
+        target.sendMessage(messages.getMessage("commands.hat.give.received", "hat", hatDisplay));
         return true;
     }
 
     private boolean handleRemove(@NotNull CommandSender sender, @NotNull String[] args) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage(Component.text("Only players can remove hats!")
-                    .color(NamedTextColor.RED));
+            sender.sendMessage(messages.getMessage("commands.hat.remove.only-players"));
             return true;
         }
 
         if (!hatManager.hasHatEquipped(player)) {
-            sender.sendMessage(Component.text("You don't have a hat equipped!")
-                    .color(NamedTextColor.YELLOW));
+            sender.sendMessage(messages.getMessage("commands.hat.remove.not-equipped"));
             return true;
         }
 
         hatManager.removeHat(player);
 
-        // Send HEAD slot update to clear visual (must be done after removal)
         sendHeadSlotUpdate(player);
 
-        sender.sendMessage(Component.text("Hat removed!")
-                .color(NamedTextColor.GREEN));
+        sender.sendMessage(messages.getMessage("commands.hat.remove.success"));
         return true;
     }
 
-    /**
-     * Sends only HEAD slot update - used for hat removal.
-     */
+
     private void sendHeadSlotUpdate(Player player) {
         try {
             PacketContainer packet = ProtocolLibrary.getProtocolManager()
@@ -191,14 +172,12 @@ public final class HatCommand implements CommandExecutor, TabCompleter {
 
             List<Pair<EnumWrappers.ItemSlot, ItemStack>> equipment = new ArrayList<>();
 
-            // Always send HEAD slot to update/clear the visual
             ItemStack helmet = player.getInventory().getHelmet();
             equipment.add(new Pair<>(EnumWrappers.ItemSlot.HEAD,
                     helmet != null ? helmet : new ItemStack(org.bukkit.Material.AIR)));
 
             packet.getSlotStackPairLists().write(0, equipment);
 
-            // Send to all nearby players
             for (Player viewer : player.getWorld().getPlayers()) {
                 if (viewer.canSee(player)) {
                     ProtocolLibrary.getProtocolManager().sendServerPacket(viewer, packet);
@@ -213,25 +192,22 @@ public final class HatCommand implements CommandExecutor, TabCompleter {
 
     private boolean handleList(@NotNull CommandSender sender) {
         if (hatRegistry.size() == 0) {
-            sender.sendMessage(Component.text("No hats are currently loaded.")
-                    .color(NamedTextColor.YELLOW));
+            sender.sendMessage(messages.getMessage("commands.hat.list.no-hats"));
             return true;
         }
 
-        sender.sendMessage(Component.text("Available hats (" + hatRegistry.size() + "):")
-                .color(NamedTextColor.GOLD));
+        sender.sendMessage(messages.getMessage("commands.hat.list.header", "count", hatRegistry.size()));
 
         for (String hatId : hatRegistry.getAllIds()) {
             Hat hat = hatRegistry.getOrNull(hatId);
             if (hat != null) {
-                Component message = Component.text("  - " + hatId)
-                        .color(NamedTextColor.GRAY);
                 if (hat.getDisplayName() != null) {
-                    message = message.append(Component.text(" ("))
-                            .append(hat.getDisplayName())
-                            .append(Component.text(")"));
+                    sender.sendMessage(messages.getMessage("commands.hat.list.entry-with-name",
+                        "hat_id", hatId,
+                        "hat", hat.getDisplayName()));
+                } else {
+                    sender.sendMessage(messages.getMessage("commands.hat.list.entry", "hat_id", hatId));
                 }
-                sender.sendMessage(message);
             }
         }
         return true;
@@ -239,29 +215,44 @@ public final class HatCommand implements CommandExecutor, TabCompleter {
 
     private boolean handleReload(@NotNull CommandSender sender) {
         if (!sender.hasPermission("cw.command.reload")) {
-            sender.sendMessage(Component.text("You don't have permission to use this command!")
-                    .color(NamedTextColor.RED));
+            sender.sendMessage(messages.getMessage("commands.hat.reload.no-permission"));
             return true;
         }
 
-        sender.sendMessage(Component.text("Use /reload or restart the server to reload configuration.")
-                .color(NamedTextColor.YELLOW));
+        try {
+            plugin.reloadConfig();
+
+            hatRegistry.clear();
+            ConfigLoader configLoader = new ConfigLoader();
+            configLoader.loadHats(plugin.getConfig(), hatRegistry);
+
+            plugin.getMessagesConfig().load(plugin);
+
+            for (Player player : plugin.getServer().getOnlinePlayers()) {
+                if (hatManager.hasHatEquipped(player)) {
+                    sendEquipmentUpdate(player);
+                }
+            }
+
+            sender.sendMessage(messages.getMessage("commands.hat.reload.success", "count", hatRegistry.size()));
+
+        } catch (Exception e) {
+            sender.sendMessage(messages.getMessage("commands.hat.reload.failed", "error", e.getMessage()));
+            plugin.getLogger().severe("Failed to reload configuration: " + e.getMessage());
+            e.printStackTrace();
+        }
+
         return true;
     }
 
     private void sendHelp(@NotNull CommandSender sender) {
-        sender.sendMessage(Component.text("=== CosmeticsWizard Help ===")
-                .color(NamedTextColor.GOLD));
-        sender.sendMessage(Component.text("/hat equip <hat_id> - Equip a hat")
-                .color(NamedTextColor.GRAY));
-        sender.sendMessage(Component.text("/hat remove - Remove your current hat")
-                .color(NamedTextColor.GRAY));
-        sender.sendMessage(Component.text("/hat list - List all available hats")
-                .color(NamedTextColor.GRAY));
+        sender.sendMessage(messages.getMessage("commands.hat.help.header"));
+        sender.sendMessage(messages.getMessage("commands.hat.help.equip"));
+        sender.sendMessage(messages.getMessage("commands.hat.help.remove"));
+        sender.sendMessage(messages.getMessage("commands.hat.help.list"));
 
         if (sender.hasPermission("cw.command.give")) {
-            sender.sendMessage(Component.text("/hat give <player> <hat_id> - Give a hat item to a player")
-                    .color(NamedTextColor.GRAY));
+            sender.sendMessage(messages.getMessage("commands.hat.help.give"));
         }
     }
 
@@ -271,7 +262,6 @@ public final class HatCommand implements CommandExecutor, TabCompleter {
         List<String> completions = new ArrayList<>();
 
         if (args.length == 1) {
-            // Subcommands
             completions.addAll(Arrays.asList("equip", "give", "remove", "list"));
             if (sender.hasPermission("cw.command.reload")) {
                 completions.add("reload");
@@ -280,56 +270,41 @@ public final class HatCommand implements CommandExecutor, TabCompleter {
             String subcommand = args[0].toLowerCase();
 
             if ("equip".equals(subcommand)) {
-                // Show hats the player has permission for
                 completions.addAll(hatRegistry.getAllIds().stream()
                         .filter(id -> sender.hasPermission("cw.hat." + id) || sender.hasPermission("cw.hat.*"))
                         .collect(Collectors.toList()));
             } else if ("give".equals(subcommand) && sender.hasPermission("cw.command.give")) {
-                // Show online players
                 completions.addAll(Bukkit.getOnlinePlayers().stream()
                         .map(Player::getName)
                         .collect(Collectors.toList()));
             }
         } else if (args.length == 3 && "give".equals(args[0].toLowerCase())) {
-            // Show all hats for give command
             completions.addAll(hatRegistry.getAllIds());
         }
 
-        // Filter based on what the player has typed
         String input = args[args.length - 1].toLowerCase();
         return completions.stream()
                 .filter(s -> s.toLowerCase().startsWith(input))
                 .collect(Collectors.toList());
     }
 
-    /**
-     * Sends equipment update packets to all nearby players and the player themselves.
-     * The packet listener will intercept and modify these packets.
-     */
     private void sendEquipmentUpdate(Player player) {
         try {
-            // Create equipment packet
             PacketContainer packet = ProtocolLibrary.getProtocolManager()
                     .createPacket(PacketType.Play.Server.ENTITY_EQUIPMENT);
 
-            // Set entity ID
             packet.getIntegers().write(0, player.getEntityId());
 
-            // Build equipment list (all slots)
             List<Pair<EnumWrappers.ItemSlot, ItemStack>> equipment = new ArrayList<>();
 
-            // ALWAYS add HEAD slot if player has a hat equipped (even if helmet is null/air)
-            // This allows the packet listener to replace it with the hat
             boolean hasHat = hatManager.hasHatEquipped(player);
             ItemStack helmet = player.getInventory().getHelmet();
 
             if (hasHat || (helmet != null && !helmet.getType().isAir())) {
-                // Send helmet slot (packet listener will replace with hat if equipped)
                 equipment.add(new Pair<>(EnumWrappers.ItemSlot.HEAD,
                     helmet != null ? helmet : new ItemStack(org.bukkit.Material.AIR)));
             }
 
-            // Add other equipment only if present
             ItemStack chestplate = player.getInventory().getChestplate();
             if (chestplate != null && !chestplate.getType().isAir()) {
                 equipment.add(new Pair<>(EnumWrappers.ItemSlot.CHEST, chestplate));
@@ -355,12 +330,9 @@ public final class HatCommand implements CommandExecutor, TabCompleter {
                 equipment.add(new Pair<>(EnumWrappers.ItemSlot.OFFHAND, offHand));
             }
 
-            // Only send if we have equipment to show
             if (!equipment.isEmpty()) {
-                // Write equipment to packet
                 packet.getSlotStackPairLists().write(0, equipment);
 
-                // Send to all nearby players
                 for (Player viewer : player.getWorld().getPlayers()) {
                     if (viewer.canSee(player)) {
                         ProtocolLibrary.getProtocolManager().sendServerPacket(viewer, packet);

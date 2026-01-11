@@ -1,83 +1,94 @@
 package xyz.beengoo.cosmeticswizard.manager;
 
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.reflect.TypeToken;
+import lombok.extern.slf4j.Slf4j;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import xyz.beengoo.cosmeticswizard.CosmeticsWizard;
 import xyz.beengoo.cosmeticswizard.core.Hat;
 
+import java.io.*;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
+@Slf4j
 public final class PlayerHatManager {
 
+    private final Gson gson = new GsonBuilder().setPrettyPrinting().create();
     private final Map<UUID, Hat> equippedHats = new ConcurrentHashMap<>();
+    private final CosmeticsWizard plugin;
+    private final File equippedHatsStorage;
+    public PlayerHatManager(CosmeticsWizard plugin) {
+        this.plugin = plugin;
+        this.equippedHatsStorage = new File(plugin.getDataFolder(), "equippedHats.json");
+        try {
+            this.equippedHatsStorage.createNewFile();
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+    }
 
-    /**
-     * Equips a hat for a player.
-     *
-     * @param player the player
-     * @param hat the hat to equip
-     * @return the previously equipped hat, if any
-     */
     public @Nullable Hat equipHat(@NotNull Player player, @NotNull Hat hat) {
         return equippedHats.put(player.getUniqueId(), hat);
     }
 
-    /**
-     * Removes the hat from a player.
-     *
-     * @param player the player
-     * @return the hat that was removed, if any
-     */
     public @Nullable Hat removeHat(@NotNull Player player) {
         return equippedHats.remove(player.getUniqueId());
     }
 
-    /**
-     * Gets the hat a player is currently wearing.
-     *
-     * @param player the player
-     * @return the equipped hat, or empty if none
-     */
     public @NotNull Optional<Hat> getEquippedHat(@NotNull Player player) {
         return Optional.ofNullable(equippedHats.get(player.getUniqueId()));
     }
 
-    /**
-     * Gets the hat a player is currently wearing.
-     *
-     * @param playerId the player's UUID
-     * @return the equipped hat, or null if none
-     */
     public @Nullable Hat getEquippedHat(@NotNull UUID playerId) {
         return equippedHats.get(playerId);
     }
 
-    /**
-     * Checks if a player has a hat equipped.
-     *
-     * @param player the player
-     * @return true if the player has a hat equipped
-     */
     public boolean hasHatEquipped(@NotNull Player player) {
         return equippedHats.containsKey(player.getUniqueId());
     }
 
-    /**
-     * Clears all equipped hats.
-     */
     public void clearAll() {
         equippedHats.clear();
     }
 
-    /**
-     * Gets the number of players with hats equipped.
-     *
-     * @return the count
-     */
     public int size() {
         return equippedHats.size();
+    }
+
+    public void save(){
+        try (Writer writer = new FileWriter(equippedHatsStorage)) {
+            Map<String, String> simplifiedHatsData = new HashMap<>();
+            equippedHats.forEach((uuid, hat) -> simplifiedHatsData.put(uuid.toString(), hat.getId()));
+
+            gson.toJson(simplifiedHatsData, writer);
+        } catch (Throwable e) {
+            // ignore
+        }
+    }
+
+    public void load(){
+        try (Reader reader = new FileReader(equippedHatsStorage)){
+            Map<String, String> equippedHats = gson.fromJson(reader, Map.class);
+            if (equippedHats != null) {
+                equippedHats.forEach((uuid, hatId) -> {
+                    Optional<Hat> hat = plugin.getHatRegistry().get(hatId);
+                    if (hat.isEmpty()) {
+                        log.warn("Unable to find hat with id {}", hatId);
+                    } else {
+                        this.equippedHats.put(UUID.fromString(uuid), hat.get());
+                    }
+                });
+                log.info("Loaded {} players preferences", equippedHats.size());
+            }
+        } catch (Throwable e) {
+            // ignored
+        }
     }
 }

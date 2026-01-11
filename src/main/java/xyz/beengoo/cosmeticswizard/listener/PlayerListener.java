@@ -5,15 +5,23 @@ import com.comphenix.protocol.ProtocolLibrary;
 import com.comphenix.protocol.events.PacketContainer;
 import com.comphenix.protocol.wrappers.EnumWrappers;
 import com.comphenix.protocol.wrappers.Pair;
+import org.bukkit.GameMode;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.plugin.Plugin;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataType;
 import org.jetbrains.annotations.NotNull;
+import xyz.beengoo.cosmeticswizard.CosmeticsWizard;
 import xyz.beengoo.cosmeticswizard.manager.PlayerHatManager;
 
 import java.util.ArrayList;
@@ -22,20 +30,18 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Listens for player damage events and temporarily reveals real helmet.
- * When a player with a hat gets hurt by another entity, their real helmet
- * is shown for the configured duration before the hat reappears.
- */
-public final class PlayerDamageListener implements Listener {
+public final class PlayerListener implements Listener {
+
+    private static final NamespacedKey COSMETIC_KEY = new NamespacedKey("cosmeticswizard", "is_cosmetic");
+
 
     private final PlayerHatManager hatManager;
-    private final Plugin plugin;
+    private final CosmeticsWizard plugin;
     private final boolean enabled;
     private final long durationMillis;
     private final Set<UUID> revealedPlayers = ConcurrentHashMap.newKeySet();
 
-    public PlayerDamageListener(PlayerHatManager hatManager, Plugin plugin, boolean enabled, int durationSeconds) {
+    public PlayerListener(PlayerHatManager hatManager, CosmeticsWizard plugin, boolean enabled, int durationSeconds) {
         this.hatManager = hatManager;
         this.plugin = plugin;
         this.enabled = enabled;
@@ -62,20 +68,76 @@ public final class PlayerDamageListener implements Listener {
         }
         revealHelmet(player);
     }
+
+    @EventHandler
+    public void onPlayerJoin(PlayerJoinEvent event) {
+        plugin.resyncAllHats();
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onPlayerDropItem(PlayerDropItemEvent event) {
+        ItemStack item = event.getItemDrop().getItemStack();
+        if (isCosmeticItem(item)) {
+            event.setCancelled(true);
+            event.getItemDrop().remove();
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onInventoryClick(InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player)) {
+            return;
+        }
+        if (player.getGameMode() != GameMode.CREATIVE) {
+            return;
+        }
+
+        ItemStack cursor = event.getCursor();
+        if (isCosmeticItem(cursor)) {
+            event.setCancelled(true);
+            player.setItemOnCursor(null);
+            return;
+        }
+
+        ItemStack clicked = event.getCurrentItem();
+        if (isCosmeticItem(clicked)) {
+            event.setCancelled(true);
+            event.setCurrentItem(null);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onInventoryDrag(InventoryDragEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player)) {
+            return;
+        }
+        if (player.getGameMode() != GameMode.CREATIVE) {
+            return;
+        }
+
+        ItemStack dragged = event.getOldCursor();
+        if (isCosmeticItem(dragged)) {
+            event.setCancelled(true);
+            player.setItemOnCursor(null);
+        }
+    }
+
+    private static boolean isCosmeticItem(ItemStack item) {
+        if (item == null || !item.hasItemMeta()) {
+            return false;
+        }
+        ItemMeta meta = item.getItemMeta();
+        return meta.getPersistentDataContainer().has(COSMETIC_KEY, PersistentDataType.BYTE);
+    }
+
     public boolean isHelmetRevealed(@NotNull UUID playerId) {
         return revealedPlayers.contains(playerId);
     }
 
-    /**
-     * Activates helmet reveal for a player.
-     *
-     * @param player the player
-     */
     private void revealHelmet(@NotNull Player player) {
         revealedPlayers.add(player.getUniqueId());
         sendEquipmentUpdate(player);
 
-        // Schedule task to restore hat after duration
         player.getScheduler().runDelayed(plugin, (task) -> {
             if (player.isOnline() && hatManager.hasHatEquipped(player)) {
                 revealedPlayers.remove(player.getUniqueId());
@@ -84,9 +146,6 @@ public final class PlayerDamageListener implements Listener {
         }, null, durationMillis / 50L);
     }
 
-    /**
-     * Sends equipment update packet to refresh helmet visual.
-     */
     private void sendEquipmentUpdate(Player player) {
         try {
             PacketContainer packet = ProtocolLibrary.getProtocolManager()
@@ -96,14 +155,12 @@ public final class PlayerDamageListener implements Listener {
 
             List<Pair<EnumWrappers.ItemSlot, ItemStack>> equipment = new ArrayList<>();
 
-            // Send HEAD slot
             ItemStack helmet = player.getInventory().getHelmet();
             equipment.add(new Pair<>(EnumWrappers.ItemSlot.HEAD,
                     helmet != null ? helmet : new ItemStack(Material.AIR)));
 
             packet.getSlotStackPairLists().write(0, equipment);
 
-            // Send to all nearby players
             for (Player viewer : player.getWorld().getPlayers()) {
                 if (viewer.canSee(player)) {
                     ProtocolLibrary.getProtocolManager().sendServerPacket(viewer, packet);

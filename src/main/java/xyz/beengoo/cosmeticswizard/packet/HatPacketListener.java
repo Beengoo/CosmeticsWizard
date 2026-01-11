@@ -12,7 +12,6 @@ import lombok.extern.slf4j.Slf4j;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
-import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
@@ -21,28 +20,25 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 import xyz.beengoo.cosmeticswizard.core.Hat;
+import xyz.beengoo.cosmeticswizard.listener.PlayerListener;
 import xyz.beengoo.cosmeticswizard.manager.PlayerHatManager;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Simple packet interceptor that modifies ENTITY_EQUIPMENT packets.
- * Replaces helmet visual with hat while preserving real helmet functionality.
- */
 @Slf4j
 public final class HatPacketListener extends PacketAdapter {
 
     private static final NamespacedKey COSMETIC_KEY = new NamespacedKey("cosmeticswizard", "is_cosmetic");
 
     private final PlayerHatManager hatManager;
-    private final xyz.beengoo.cosmeticswizard.listener.PlayerDamageListener damageListener;
+    private final PlayerListener playerListener;
 
-    public HatPacketListener(Plugin plugin, PlayerHatManager hatManager, xyz.beengoo.cosmeticswizard.listener.PlayerDamageListener damageListener) {
+    public HatPacketListener(Plugin plugin, PlayerHatManager hatManager, PlayerListener damageListener) {
         super(plugin, ListenerPriority.NORMAL, PacketType.Play.Server.ENTITY_EQUIPMENT);
         this.hatManager = hatManager;
-        this.damageListener = damageListener;
+        this.playerListener = damageListener;
     }
 
     @Override
@@ -60,8 +56,7 @@ public final class HatPacketListener extends PacketAdapter {
                 return;
             }
 
-            // Don't replace helmet with hat if player is in reveal mode
-            if (damageListener.isHelmetRevealed(targetPlayer.getUniqueId())) {
+            if (playerListener.isHelmetRevealed(targetPlayer.getUniqueId())) {
                 return;
             }
 
@@ -85,7 +80,6 @@ public final class HatPacketListener extends PacketAdapter {
                 }
             }
 
-            // Write modified equipment back to packet
             if (changed) {
                 event.getPacket().getSlotStackPairLists().write(0, modified);
             }
@@ -95,9 +89,6 @@ public final class HatPacketListener extends PacketAdapter {
         }
     }
 
-    /**
-     * Creates a hat item with lore showing the real helmet equipped.
-     */
     private ItemStack createHatItem(Hat hat, Player player) {
         ItemStack hatItem = hat.toItemStack();
         ItemMeta meta = hatItem.getItemMeta();
@@ -105,21 +96,17 @@ public final class HatPacketListener extends PacketAdapter {
             return hatItem;
         }
 
-        // Build lore list
         List<Component> lore = new ArrayList<>();
 
-        // Add original hat lore from config
         List<Component> originalLore = hat.getLore();
         if (originalLore != null && !originalLore.isEmpty()) {
             lore.addAll(originalLore);
         }
 
-        // Add real helmet info
         ItemStack realHelmet = player.getInventory().getHelmet();
         lore.add(Component.empty());
 
         if (realHelmet != null && !realHelmet.getType().isAir()) {
-            // Helmet name (custom or translatable)
             Component helmetName;
             if (realHelmet.hasItemMeta() && realHelmet.getItemMeta().hasDisplayName()) {
                 helmetName = realHelmet.getItemMeta().displayName();
@@ -130,7 +117,7 @@ public final class HatPacketListener extends PacketAdapter {
             lore.add(Component.text("Real Helmet: ", NamedTextColor.DARK_GRAY, TextDecoration.ITALIC)
                     .append(helmetName.color(NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false)));
 
-            // Durability
+
             if (realHelmet.getType().getMaxDurability() > 0 && realHelmet.hasItemMeta()) {
                 org.bukkit.inventory.meta.Damageable damageable =
                     (org.bukkit.inventory.meta.Damageable) realHelmet.getItemMeta();
@@ -141,7 +128,7 @@ public final class HatPacketListener extends PacketAdapter {
                                 .color(NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false)));
             }
 
-            // Enchantments
+
             if (!realHelmet.getEnchantments().isEmpty()) {
                 lore.add(Component.text("Enchantments:", NamedTextColor.DARK_GRAY, TextDecoration.ITALIC));
                 for (Map.Entry<Enchantment, Integer> entry : realHelmet.getEnchantments().entrySet()) {
@@ -163,7 +150,6 @@ public final class HatPacketListener extends PacketAdapter {
 
         meta.lore(lore);
 
-        // Mark as cosmetic
         meta.getPersistentDataContainer().set(COSMETIC_KEY, PersistentDataType.BYTE, (byte) 1);
 
         hatItem.setItemMeta(meta);
@@ -173,11 +159,7 @@ public final class HatPacketListener extends PacketAdapter {
         return hatItem;
     }
 
-    /**
-     * Finds a player by entity ID.
-     */
     private Player findPlayer(Player viewer, int entityId) {
-        // Check all players visible to the viewer
         for (Player player : viewer.getWorld().getPlayers()) {
             if (player.getEntityId() == entityId) {
                 return player;
@@ -186,9 +168,6 @@ public final class HatPacketListener extends PacketAdapter {
         return null;
     }
 
-    /**
-     * Converts number to Roman numerals.
-     */
     private String getRomanNumeral(int number) {
         return switch (number) {
             case 1 -> "I";

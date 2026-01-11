@@ -48,7 +48,6 @@ public final class ConfigLoader {
 
         Hat.Builder builder = Hat.builder(id);
 
-        // Load base material (defaults to PAPER)
         String materialName = section.getString("item", "PAPER");
         try {
             Material material = Material.valueOf(materialName.toUpperCase());
@@ -57,18 +56,15 @@ public final class ConfigLoader {
             log.warn("Invalid material '{}' for hat '{}', using PAPER", materialName, id);
         }
 
-        // Item model is required - use the hat ID as the model namespace if not specified
         String itemModel = section.getString("item_model", id);
         builder.itemModel(itemModel);
 
-        // Load display name
         String itemName = section.getString("item_name");
         if (itemName != null && !itemName.isEmpty()) {
             Component nameComponent = miniMessage.deserialize(itemName);
             builder.displayName(nameComponent);
         }
 
-        // Load lore (each line as separate component)
         List<String> loreLines = section.getStringList("item_lore");
         if (!loreLines.isEmpty()) {
             List<Component> loreComponents = new java.util.ArrayList<>();
